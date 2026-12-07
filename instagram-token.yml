@@ -1,0 +1,26 @@
+name: Keep the Instagram key fresh
+
+# Instagram keys last 60 days. Every Monday this asks Instagram for a fresh one
+# and saves it back into the repository secret INSTAGRAM_TOKEN.
+# Needs a second secret, GH_SECRETS_TOKEN: a GitHub token allowed to write this repo's secrets.
+
+on:
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refresh and save the key
+        env:
+          OLD: ${{ secrets.INSTAGRAM_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_SECRETS_TOKEN }}
+        run: |
+          if [ -z "$OLD" ] || [ -z "$GH_TOKEN" ]; then echo "INSTAGRAM_TOKEN or GH_SECRETS_TOKEN missing, nothing to do"; exit 0; fi
+          NEW=$(curl -fsS "https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=$OLD" | jq -r '.access_token')
+          if [ -z "$NEW" ] || [ "$NEW" = "null" ]; then echo "Instagram did not return a new key"; exit 1; fi
+          echo "::add-mask::$NEW"
+          gh secret set INSTAGRAM_TOKEN --repo "$GITHUB_REPOSITORY" --body "$NEW"
+          echo "Instagram key refreshed"
